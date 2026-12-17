@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Helium tab colour tuner</title>
-<meta name="description" content="Pick tab colours for the Helium browser, preview them live, check the contrast and export a ready to load theme.">
+<meta name="description" content="Pick tab colours for the Helium browser, preview them live in the vertical or horizontal tab layout, check the contrast and export a ready to load theme.">
 <style>
   body { margin: 0; font: 16px/1.55 system-ui, sans-serif; color: #111; background: #fff; }
   main { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
@@ -18,7 +18,7 @@
 <body>
 <main>
 <h1>Helium tab colour tuner</h1>
-<p>The active tab in Helium is hard to spot (<a href="https://github.com/imputnet/helium/issues/1850">issue #1850</a>). Pick a preset or your own colours, watch the mock browser update, then download a theme you can load in Helium. Everything runs in your browser and nothing is uploaded.</p>
+<p>The active tab in Helium is hard to spot (<a href="https://github.com/imputnet/helium/issues/1850">issue #1850</a>). Pick a preset or your own colours, watch the mock browser update &mdash; it shows Helium's vertical tab layout by default, and you can switch to the classic horizontal strip &mdash; then download a theme you can load in Helium. You can also paste a saved <code>manifest.json</code> into the text box and click <strong>Apply JSON</strong> to keep editing its colours. Everything runs in your browser and nothing is uploaded.</p>
 <div id="kb-helium-tuner"><noscript>The Helium tab colour tuner needs JavaScript turned on.</noscript></div>
 <script>
 (function () {
@@ -50,7 +50,7 @@
     ["Midnight blue", [[66,104,176],[13,22,43],[13,22,43],[255,255,255],[165,180,210],[20,29,50],[20,29,50],[140,155,185],[255,255,255],[255,255,255],[255,255,255],[18,28,54],[230,236,248],[16,26,48],[230,236,248]]]
   ];
   var STORE = "kb-helium-tab-tuner";
-  var colors = {}, version = 1, dirHandle = null;
+  var colors = {}, version = 1, dirHandle = null, layout = "vertical", jsonDirty = false;
   root.innerHTML =
     '<style>' +
     ':host{display:block;margin:24px 0;font:14px/1.4 system-ui,sans-serif;color:#111;}' +
@@ -59,16 +59,36 @@
     '.presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;}' +
     '.presets span{font-weight:600;}' +
     '.browser{border:1px solid #9aa3b2;border-radius:8px;overflow:hidden;}' +
-    '.frame{display:flex;align-items:flex-end;gap:2px;padding:8px 8px 0;height:42px;}' +
-    '.tab{flex:0 1 170px;min-width:0;height:34px;padding:0 12px;border-radius:8px 8px 0 0;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;font-size:12px;}' +
+    '.frame{display:flex;align-items:flex-end;gap:2px;padding:8px 8px 0;height:42px;background:var(--c-frame);}' +
+    '.tab{flex:0 1 170px;min-width:0;height:34px;padding:0 12px;border-radius:8px 8px 0 0;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;font-size:12px;background:var(--c-bg-tab);color:var(--c-tab-text);}' +
     '.tab i{width:14px;height:14px;border-radius:3px;background:currentColor;opacity:.45;flex:none;}' +
-    '.toolbar{display:flex;align-items:center;gap:10px;padding:6px 10px;font-size:16px;}' +
-    '.omni{flex:1;min-width:0;border-radius:16px;padding:6px 14px;font-size:13px;overflow:hidden;white-space:nowrap;}' +
-    '.bookmarks{display:flex;gap:18px;padding:4px 14px 8px;font-size:12px;white-space:nowrap;overflow:hidden;}' +
-    '.ntp{height:90px;display:flex;align-items:center;justify-content:center;font-size:18px;}' +
+    '.tab.active{background:var(--c-toolbar);color:var(--c-tab-text-active);}' +
+    '.toolbar{display:flex;align-items:center;gap:10px;padding:6px 10px;font-size:16px;background:var(--c-toolbar);color:var(--c-toolbar-icon);}' +
+    '.sideicon{flex:none;width:16px;height:13px;border:1.6px solid currentColor;border-radius:3px;background:linear-gradient(to right,currentColor 0,currentColor 5px,transparent 5px);}' +
+    '.omni{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border-radius:16px;padding:6px 14px;font-size:13px;overflow:hidden;white-space:nowrap;background:var(--c-omni-bg);color:var(--c-omni-text);}' +
+    '.omni svg{flex:none;}' +
+    '.bookmarks{display:flex;gap:18px;padding:4px 14px 8px;font-size:12px;white-space:nowrap;overflow:hidden;background:var(--c-toolbar);color:var(--c-bookmark);}' +
+    '.ntp{height:90px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--c-ntp-bg);color:var(--c-ntp-text);}' +
+    '.vbody{display:flex;align-items:stretch;min-height:240px;}' +
+    '.vleft{flex:0 0 200px;display:flex;flex-direction:column;padding:0 6px 6px;background:var(--c-frame);border-right:1px solid rgba(127,127,127,.4);}' +
+    '.vpinned{display:flex;gap:4px;padding:4px;margin:4px 0 6px;border:1px solid rgba(127,127,127,.4);border-radius:8px;}' +
+    '.pin{flex:none;width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:var(--c-bg-tab);}' +
+    '.pin i{width:16px;height:16px;border-radius:50%;flex:none;}' +
+    '.vtab{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 8px;border-radius:8px;white-space:nowrap;overflow:hidden;background:var(--c-bg-tab);color:var(--c-tab-text);}' +
+    '.vtab i{width:16px;height:16px;border-radius:4px;background:currentColor;opacity:.45;flex:none;}' +
+    '.vtab .x{margin-left:auto;padding-left:6px;font-size:12px;opacity:.7;}' +
+    '.vtab.active{background:var(--c-toolbar);color:var(--c-tab-text-active);}' +
+    '.vnewtab{display:flex;align-items:center;gap:8px;min-height:30px;margin-top:auto;padding:0 8px;color:var(--c-tab-text);opacity:.65;}' +
+    '.vright{flex:1;display:flex;flex-direction:column;min-width:0;}' +
+    '.vright .bookmarks{border-bottom:1px solid rgba(127,127,127,.4);padding:9px 14px;}' +
+    '.vright .ntp{flex:1;height:auto;}' +
     '.ratio{margin:10px 0 0;font-size:13px;}' +
     '.row{display:flex;align-items:center;gap:8px;margin:14px 0;flex-wrap:wrap;}' +
-    '.row label{margin-right:auto;}' +
+    '.row .rowlabel{font-weight:600;}' +
+    '.seg{display:inline-flex;border:1px solid #9aa3b2;border-radius:6px;overflow:hidden;}' +
+    '.seg button{border:0;border-radius:0;padding:7px 12px;}' +
+    '.seg button + button{border-left:1px solid #9aa3b2;}' +
+    '.seg button[aria-pressed="true"]{background:#1a56db;color:#fff;}' +
     'button{font:inherit;color:#111;padding:8px 14px;border:1px solid #9aa3b2;border-radius:6px;background:#fff;cursor:pointer;}' +
     'button.primary{background:#1a56db;border-color:#1a56db;color:#fff;}' +
     'button:hover{filter:brightness(.95);}' +
@@ -83,23 +103,45 @@
     '</style>' +
     '<div class="wrap">' +
     '<div class="presets"><span>Presets</span></div>' +
-    '<div class="browser" aria-hidden="true">' +
-    '<div class="frame"><div class="tab bg"><i></i>Inactive tab</div><div class="tab active"><i></i>Active tab</div><div class="tab bg"><i></i>Inactive tab</div><div class="tab bg"><i></i>Inactive tab</div></div>' +
-    '<div class="toolbar"><span>&larr;</span><span>&rarr;</span><span>&#x27F3;</span><div class="omni">kinskiandbourke.com</div><span>&#x22EE;</span></div>' +
+    '<div class="row"><span class="rowlabel">Preview layout</span>' +
+    '<div class="seg" role="group" aria-label="Preview layout"><button type="button" class="lay" data-layout="vertical" aria-pressed="true">Vertical tabs</button><button type="button" class="lay" data-layout="horizontal" aria-pressed="false">Horizontal tabs</button></div>' +
+    '<label><input type="checkbox" class="unfocused"> Window unfocused</label>' +
+    '</div>' +
+    '<div class="browser v" aria-hidden="true">' +
+    '<div class="toolbar"><span class="sideicon"></span><span>&larr;</span><span>&rarr;</span><span>&#x27F3;</span><div class="omni"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"></circle><line x1="9.4" y1="9.4" x2="12.6" y2="12.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line></svg>helium.computer</div><span>&#x22EE;</span></div>' +
+    '<div class="vbody">' +
+    '<div class="vleft">' +
+    '<div class="vpinned"><span class="pin"><i style="background:#6c9ef8"></i></span><span class="pin"><i style="background:#62b58f"></i></span><span class="pin"><i style="background:#d9a441"></i></span><span class="pin"><i style="background:#9aa1ad"></i></span></div>' +
+    '<div class="vstrip">' +
+    '<div class="vtab"><i></i>Inactive tab</div>' +
+    '<div class="vtab active"><i></i>Active tab<span class="x">&times;</span></div>' +
+    '<div class="vtab"><i></i>Inactive tab</div>' +
+    '<div class="vtab"><i></i>Inactive tab</div>' +
+    '<div class="vnewtab">+ New Tab</div>' +
+    '</div>' +
+    '</div>' +
+    '<div class="vright">' +
+    '<div class="bookmarks"><span>Bookmark one</span><span>Bookmark two</span><span>Bookmark three</span></div>' +
+    '<div class="ntp">New tab page</div>' +
+    '</div>' +
+    '</div>' +
+    '</div>' +
+    '<div class="browser h" hidden aria-hidden="true">' +
+    '<div class="frame"><div class="tab"><i></i>Inactive tab</div><div class="tab active"><i></i>Active tab</div><div class="tab"><i></i>Inactive tab</div><div class="tab"><i></i>Inactive tab</div></div>' +
+    '<div class="toolbar"><span>&larr;</span><span>&rarr;</span><span>&#x27F3;</span><div class="omni"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"></circle><line x1="9.4" y1="9.4" x2="12.6" y2="12.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></line></svg>helium.computer</div><span>&#x22EE;</span></div>' +
     '<div class="bookmarks"><span>Bookmark one</span><span>Bookmark two</span><span>Bookmark three</span></div>' +
     '<div class="ntp">New tab page</div>' +
     '</div>' +
     '<p class="ratio"></p>' +
     '<div class="row">' +
-    '<label><input type="checkbox" class="unfocused"> Preview window unfocused</label>' +
     '<button type="button" class="primary download">Download manifest.json</button>' +
     '<button type="button" class="folder" hidden>Save to theme folder</button>' +
+    '<button type="button" class="apply">Apply JSON</button>' +
     '<button type="button" class="copy">Copy JSON</button>' +
-    '' +
     '</div>' +
     '<p class="status" role="status"></p>' +
     '<div class="grid"></div>' +
-    '<textarea readonly aria-label="Generated manifest.json"></textarea>' +
+    '<textarea aria-label="Theme manifest JSON. Paste a saved manifest here and click Apply JSON to load its colours."></textarea>' +
     '</div>';
   function $(sel) { return root.querySelector(sel); }
   function toHex(rgb) { return "#" + rgb.map(function (n) { return ("0" + n.toString(16)).slice(-2); }).join(""); }
@@ -117,6 +159,7 @@
     var saved = {};
     try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
     version = Number.isInteger(saved.version) && saved.version > 0 ? saved.version : 1;
+    layout = saved.layout === "horizontal" ? "horizontal" : "vertical";
     KEYS.forEach(function (k) {
       var v = saved.colors && saved.colors[k[0]];
       var ok = Array.isArray(v) && v.length === 3 && v.every(function (n) { return Number.isInteger(n) && n >= 0 && 255 >= n; });
@@ -129,29 +172,40 @@
     return JSON.stringify({ manifest_version: 2, version: "2." + version, name: "Helium Tab Inversion", theme: { colors: c } }, null, 2)
       .replace(/\[\s+(\d+),\s+(\d+),\s+(\d+)\s+\]/g, "[$1, $2, $3]");
   }
-  function render() {
+  function paint() {
     var off = $(".unfocused").checked;
-    $(".frame").style.background = css(off ? "frame_inactive" : "frame");
-    root.querySelectorAll(".tab.bg").forEach(function (t) {
-      t.style.background = css(off ? "background_tab_inactive" : "background_tab");
-      t.style.color = css(off ? "tab_background_text_inactive" : "tab_background_text");
+    root.querySelectorAll(".browser").forEach(function (b) {
+      b.style.setProperty("--c-frame", css(off ? "frame_inactive" : "frame"));
+      b.style.setProperty("--c-bg-tab", css(off ? "background_tab_inactive" : "background_tab"));
+      b.style.setProperty("--c-tab-text", css(off ? "tab_background_text_inactive" : "tab_background_text"));
+      b.style.setProperty("--c-tab-text-active", css("tab_text"));
+      b.style.setProperty("--c-toolbar", css("toolbar"));
+      b.style.setProperty("--c-toolbar-icon", css("toolbar_button_icon"));
+      b.style.setProperty("--c-bookmark", css("bookmark_text"));
+      b.style.setProperty("--c-omni-bg", css("omnibox_background"));
+      b.style.setProperty("--c-omni-text", css("omnibox_text"));
+      b.style.setProperty("--c-ntp-bg", css("ntp_background"));
+      b.style.setProperty("--c-ntp-text", css("ntp_text"));
     });
-    $(".tab.active").style.background = css("toolbar");
-    $(".tab.active").style.color = css("tab_text");
-    $(".toolbar").style.background = css("toolbar");
-    $(".toolbar").style.color = css("toolbar_button_icon");
-    $(".omni").style.background = css("omnibox_background");
-    $(".omni").style.color = css("omnibox_text");
-    $(".bookmarks").style.background = css("toolbar");
-    $(".bookmarks").style.color = css("bookmark_text");
-    $(".ntp").style.background = css("ntp_background");
-    $(".ntp").style.color = css("ntp_text");
+  }
+  function render() {
+    paint();
+    var off = $(".unfocused").checked;
     var bg = colors[off ? "background_tab_inactive" : "background_tab"];
     var tabR = ratio(colors.toolbar, bg);
     var txtR = Math.min(ratio(colors.tab_text, colors.toolbar), ratio(colors[off ? "tab_background_text_inactive" : "tab_background_text"], bg));
     $(".ratio").textContent = "Active tab against inactive tabs: " + tabR.toFixed(2) + " to 1 (" + (tabR >= 3 ? "passes" : "below") + " the WCAG 3 to 1 guide). Lowest tab text contrast: " + txtR.toFixed(2) + " to 1 (" + (txtR >= 4.5 ? "passes" : "below") + " AA 4.5 to 1).";
-    $("textarea").value = manifest();
-    try { localStorage.setItem(STORE, JSON.stringify({ colors: colors, version: version })); } catch (e) {}
+    if (!jsonDirty) $("textarea").value = manifest();
+    try { localStorage.setItem(STORE, JSON.stringify({ colors: colors, version: version, layout: layout })); } catch (e) {}
+  }
+  function setLayout(l) {
+    layout = l === "horizontal" ? "horizontal" : "vertical";
+    $(".browser.v").hidden = layout !== "vertical";
+    $(".browser.h").hidden = layout !== "horizontal";
+    root.querySelectorAll(".lay").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-layout") === layout ? "true" : "false");
+    });
+    render();
   }
   function buildControls() {
     var grid = $(".grid");
@@ -173,6 +227,25 @@
     $(".status").textContent = msg;
     $(".status").style.color = bad ? "#b91c1c" : "#166534";
   }
+  function applyJson() {
+    var data;
+    try { data = JSON.parse($("textarea").value.replace(/,\s*(?=[}\]])/g, "")); } catch (e) { say("That JSON could not be parsed. Fix it and try again.", true); return; }
+    var c = data && data.theme && data.theme.colors ? data.theme.colors : (data && data.colors ? data.colors : data);
+    var applied = 0;
+    KEYS.forEach(function (k) {
+      var v = c && c[k[0]];
+      var ok = Array.isArray(v) && v.length === 3 && v.every(function (n) { return Number.isInteger(n) && n >= 0 && 255 >= n; });
+      if (ok) { colors[k[0]] = v.slice(); applied++; }
+    });
+    if (!applied) { say("No theme colours found in that JSON. Each colour needs to be [r, g, b].", true); return; }
+    jsonDirty = false;
+    buildControls();
+    render();
+    say("Loaded " + applied + " colours from the JSON.");
+  }
+  root.querySelectorAll(".lay").forEach(function (b) {
+    b.addEventListener("click", function () { setLayout(b.getAttribute("data-layout")); });
+  });
   $(".unfocused").addEventListener("change", render);
   $(".download").addEventListener("click", function () {
     version++;
@@ -198,6 +271,8 @@
         .catch(function (e) { if (e && e.name !== "AbortError") say("Could not save to the folder. Use Download manifest.json instead.", true); });
     });
   }
+  $("textarea").addEventListener("input", function () { jsonDirty = true; });
+  $(".apply").addEventListener("click", applyJson);
   $(".copy").addEventListener("click", function () {
     navigator.clipboard.writeText(manifest()).then(function () { say("Copied."); }, function () { say("Could not copy. Select the JSON below instead.", true); });
   });
@@ -207,6 +282,7 @@
     b.textContent = p[0];
     b.addEventListener("click", function () {
       KEYS.forEach(function (k, i) { colors[k[0]] = (p[1] ? p[1][i] : k[2]).slice(); });
+      jsonDirty = false;
       buildControls();
       render();
       say("Loaded the " + p[0] + " preset.");
@@ -215,7 +291,7 @@
   });
   load();
   buildControls();
-  render();
+  setLayout(layout);
 })();
 </script>
 <h2>Install your theme</h2>
@@ -227,7 +303,7 @@
 </ol>
 <p>To change colours later, save a new <code>manifest.json</code> over the old one and click reload on the theme at <code>chrome://extensions</code>. To undo it, remove the theme there.</p>
 <h2>Credits</h2>
-<p>Based on the theme workaround by dinoflowers in the Helium issue thread. Built by <a href="https://kinskiandbourke.com/helium-browser-review/#helium-tab-colour-tuner">Kinski &amp; Bourke</a>. This is a community workaround, not an official Helium feature.</p>
+<p>Based on the theme workaround by dinoflowers in the Helium issue thread. This is a community workaround, not an official Helium feature.</p>
 </main>
 </body>
 </html>
